@@ -448,22 +448,18 @@
     const qCell = (student, quarter, val) => {
       const hidden = (state.activeQuarterFilter !== 'All' && state.activeQuarterFilter !== quarter) ? 'hidden' : '';
       
-      let colorClass = 'text-indigo-600'; // default blue
+      let colorStyle = ''; 
       if (val !== '' && val !== null && val !== undefined && val !== '-') {
         const num = Number(val);
         if (!isNaN(num)) {
-          if (num < 75) {
-            colorClass = 'text-rose-600';
-          } else if (num >= 75 && num <= 80) {
-            colorClass = 'text-yellow-500';
-          } else {
-            colorClass = 'text-emerald-600';
-          }
+          if (num < 75) colorStyle = 'style="color: #e11d48;"'; // Red
+          else if (num >= 75 && num <= 80) colorStyle = 'style="color: #ca8a04;"'; // Yellow
+          else colorStyle = 'style="color: #059669;"'; // Green
         }
       }
 
       return '<td class="p-4 text-center col-q col-q-' + quarter + ' ' + hidden + '">' +
-        '<button type="button" data-quarter="' + quarter + '" class="' + colorClass + ' font-bold hover:underline focus:outline-none focus:ring-2 focus:ring-indigo-400 rounded px-1" aria-label="View ' + quarter + ' quarter breakdown">' +
+        '<button type="button" data-quarter="' + quarter + '" class="font-bold hover:underline focus:outline-none focus:ring-2 focus:ring-indigo-400 rounded px-1" ' + colorStyle + ' aria-label="View ' + quarter + ' quarter breakdown">' +
           (App.esc(val) || '-') +
         '</button></td>';
     };
@@ -499,23 +495,19 @@
       const qBox = (quarter, label, val) => {
         const hidden = (state.activeQuarterFilter !== 'All' && state.activeQuarterFilter !== quarter) ? 'hidden' : '';
         
-        let colorClass = 'text-slate-700'; // default
+        let colorStyle = ''; 
         if (val !== '' && val !== null && val !== undefined && val !== '-') {
           const num = Number(val);
           if (!isNaN(num)) {
-            if (num < 75) {
-              colorClass = 'text-rose-600';
-            } else if (num >= 75 && num <= 80) {
-              colorClass = 'text-yellow-500';
-            } else {
-              colorClass = 'text-emerald-600';
-            }
+            if (num < 75) colorStyle = 'style="color: #e11d48;"'; // Red
+            else if (num >= 75 && num <= 80) colorStyle = 'style="color: #ca8a04;"'; // Yellow
+            else colorStyle = 'style="color: #059669;"'; // Green
           }
         }
 
         return '<button type="button" data-quarter="' + quarter + '" class="bg-slate-50 p-2.5 rounded-xl border border-slate-100 ' + hidden + ' hover:bg-indigo-50 transition-colors text-left w-full" aria-label="View ' + quarter + ' breakdown">' +
           '<div class="text-[10px] font-bold text-slate-400 uppercase">' + label + '</div>' +
-          '<div class="text-sm font-black ' + colorClass + ' mt-0.5">' + (App.esc(val) || '-') + '</div>' +
+          '<div class="text-sm font-black mt-0.5" ' + colorStyle + '>' + (App.esc(val) || '-') + '</div>' +
         '</button>';
       };
 
