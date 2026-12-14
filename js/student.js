@@ -78,7 +78,11 @@
         if (display !== '-') {
           const num = Number(display);
           if (!isNaN(num)) {
-            if (num < 75) colorClass = 'text-rose-600';
+        if (num < 75) colorClass = 'text-rose-600';
+        else if (num >= 75 && num <= 80) colorClass = 'text-yellow-500'; // <-- Bright Yellow
+        else colorClass = 'text-emerald-600';
+        else if (num >= 75 && num <= 80) colorClass = 'text-yellow-500'; // <-- Bright Yellow
+        else colorClass = 'text-emerald-600';
             else if (num >= 75 && num <= 80) colorClass = 'text-amber-500';
             else colorClass = 'text-emerald-600';
           }
