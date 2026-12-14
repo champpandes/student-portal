@@ -26,8 +26,15 @@
 
     subjInput.value = subject.replace(/\s*\(SY.*?\)/i, '').trim();
     descInput.value = state.subjectDescriptions[subject] || '';
+    
     const syMatch = subject.match(/\(SY\s*([\d-]+)/i);
-    syInput.value = syMatch ? syMatch[1] : '';
+    const syFallback = syMatch ? syMatch[1] : '';
+    
+    // Load saved SY from localStorage if the box is currently empty
+    if (!syInput.value) {
+      const savedSY = localStorage.getItem('gs_saved_sy');
+      syInput.value = savedSY || syFallback || '';
+    }
   };
 
   function sortStudents(students, sortKey) {
@@ -89,16 +96,30 @@
     if (!s) {
       return '<tr><td>' + num + '</td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>';
     }
+    
+    // Check which quarters are missing
+    const hasQ = (val) => val !== undefined && val !== null && val !== '' && val !== '-';
+    const missingCount = [!hasQ(s.q1), !hasQ(s.q2), !hasQ(s.q3), !hasQ(s.q4)].filter(Boolean).length;
+    
+    let displayRemarks = App.esc(s.remarks) || '';
+    
+    // Apply INC and DRP logic
+    if (missingCount === 4) {
+      displayRemarks = 'DRP';
+    } else if (missingCount > 0 && missingCount < 4) {
+      displayRemarks = 'INC';
+    }
+
     return '<tr>' +
       '<td>' + num + '</td>' +
       '<td style="text-align:left; padding-left:6px;">' + App.esc(s.name) + '</td>' +
-      '<td>' + (App.esc(s.q1) || '') + '</td>' +
-      '<td>' + (App.esc(s.q2) || '') + '</td>' +
-      '<td>' + (App.esc(s.q3) || '') + '</td>' +
-      '<td>' + (App.esc(s.q4) || '') + '</td>' +
+      '<td>' + (hasQ(s.q1) ? App.esc(s.q1) : '') + '</td>' +
+      '<td>' + (hasQ(s.q2) ? App.esc(s.q2) : '') + '</td>' +
+      '<td>' + (hasQ(s.q3) ? App.esc(s.q3) : '') + '</td>' +
+      '<td>' + (hasQ(s.q4) ? App.esc(s.q4) : '') + '</td>' +
       '<td>' + (App.esc(s.final) || '') + '</td>' +
       '<td>' + App.getEquivalentGrade(s.final) + '</td>' +
-      '<td>' + (App.esc(s.remarks) || '') + '</td>' +
+      '<td>' + displayRemarks + '</td>' +
     '</tr>';
   }
 
@@ -106,8 +127,8 @@
     const name = App.state.teacherName || App.DEVELOPER_CREDIT.developer || '';
     return '<table style="width:100%; margin-top:20px; font-size:11px; border:none;">' +
       '<tr>' +
-        '<td style="text-align:left; border:none;">Submitted by: <b>' + App.esc(name) + '</b></td>' +
-        '<td style="text-align:left; border:none;">Received by: _______________________</td>' +
+        '<td style="text-align:left; border:none; width:50%; vertical-align:bottom;">Submitted by: <b>' + App.esc(name) + '</b></td>' +
+        '<td style="text-align:right; border:none; width:50%; vertical-align:bottom;">Received by: <span style="display:inline-block; border-bottom:1px solid #000; width:180px;">&nbsp;</span></td>' +
       '</tr>' +
     '</table>';
   }

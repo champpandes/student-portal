@@ -413,11 +413,13 @@
     document.getElementById('gs-semester')?.addEventListener('change', App.updateGradingSheetPreview);
     document.getElementById('gs-display-subject')?.addEventListener('input', App.debounce(App.updateGradingSheetPreview, 300));
     document.getElementById('gs-display-desc')?.addEventListener('input', App.debounce(App.updateGradingSheetPreview, 300));
-    document.getElementById('gs-display-sy')?.addEventListener('input', App.debounce(App.updateGradingSheetPreview, 300));
+        document.getElementById('gs-display-sy')?.addEventListener('input', (e) => {
+      localStorage.setItem('gs_saved_sy', e.target.value); // Saves to browser memory
+      App.debounce(App.updateGradingSheetPreview, 300)();
+    });
     document.getElementById('gs-print-btn')?.addEventListener('click', App.printGradingSheets);
 
     // Sidebar special tab wiring
-    document.querySelector('[data-tab="sections"]')?.addEventListener('click', () => App.renderSectionsList());
     document.querySelector('[data-tab="class-record"]')?.addEventListener('click', async () => { await App.populateClassRecordFilters(); App.loadClassRecord(); });
 
     // Profile tab

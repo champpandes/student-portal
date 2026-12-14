@@ -35,8 +35,13 @@ function normalizeQuarterLabel(q: any): string {
   const m = s.match(/^([1-4])/);
   return m ? QUARTER_ORDINAL[m[1]] : s;
 }
-function determineRemarks(f: any): string {
+function determineRemarks(f: any, q1: any = "", q2: any = "", q3: any = "", q4: any = ""): string {
   if (f === "" || f === null || isNaN(f)) return "";
+  
+  // Check if any quarter is missing
+  const hasMissing = [q1, q2, q3, q4].some(q => q === "" || q === null || q === undefined || isNaN(q));
+  if (hasMissing) return ""; // Don't show Passed/Failed if incomplete
+  
   return Number(f) >= 75 ? "Passed" : "Failed";
 }
 function transmuteGrade(score: any): number | "" {
@@ -566,42 +571,43 @@ Deno.serve(async (req) => {
       const newSubjects = body.subjects || [];
       const teacherId = auth.teacher?.id || null;
 
-      // 1. Get current enrollments
-      let q = sb.from("enrollments").select("subject_name").eq("student_number", sNo);
-      if (teacherId) q = q.eq("teacher_id", teacherId);
-      const current = await q;
-      const currentSubjects = (current.data || []).map((e: any) => e.subject_name);
+      // 1. Fetch everything they are currently enrolled in (from BOTH tables)
+      const [currentEnr, currentGrd] = await Promise.all([
+        sb.from("enrollments").select("subject_name").eq("student_number", sNo),
+        sb.from("grades").select("subject_name").eq("student_number", sNo)
+      ]);
+      
+      const enrSubjects = (currentEnr.data || []).map((e: any) => e.subject_name);
+      const grdSubjects = (currentGrd.data || []).map((g: any) => g.subject_name);
+      
+      // Combine unique subjects
+      const allCurrent = Array.from(new Set([...enrSubjects, ...grdSubjects]));
 
-      // 2. Figure out what to add and what to remove
-      const toAdd = newSubjects.filter((s: string) => !currentSubjects.includes(s));
-      const toRemove = currentSubjects.filter((s: string) => !newSubjects.includes(s));
+      // 2. Figure out which checked boxes were removed
+      const toRemove = allCurrent.filter(s => !newSubjects.includes(s));
 
-      // 3. Remove only the unchecked subjects
+      // 3. Delete the unchecked subjects from the database
       if (toRemove.length > 0) {
-        let delQ = sb.from("enrollments").delete().eq("student_number", sNo).in("subject_name", toRemove);
-        if (teacherId) delQ = delQ.eq("teacher_id", teacherId);
-        await delQ;
-        
-        let delG = sb.from("grades").delete().eq("student_number", sNo).in("subject_name", toRemove);
-        if (teacherId) delG = delG.eq("teacher_id", teacherId);
-        await delG;
+        await sb.from("enrollments").delete().eq("student_number", sNo).in("subject_name", toRemove);
+        await sb.from("grades").delete().eq("student_number", sNo).in("subject_name", toRemove);
       }
 
-      // 4. Add only the newly checked subjects
-      if (toAdd.length > 0) {
-        const rows = toAdd.map((s: string) => {
+      // 4. Add or keep the checked subjects
+      if (newSubjects.length > 0) {
+        const enrollRows = newSubjects.map((s: string) => {
           const row: any = { student_number: sNo, subject_name: s };
           if (teacherId) row.teacher_id = teacherId;
           return row;
         });
-        await sb.from("enrollments").insert(rows);
+        // ignoreDuplicates prevents wiping their existing grades for classes they are already in
+        await sb.from("enrollments").upsert(enrollRows, { onConflict: "student_number,subject_name", ignoreDuplicates: true });
 
-        const gradeRows = toAdd.map((s: string) => {
+        const gradeRows = newSubjects.map((s: string) => {
           const row: any = { student_number: sNo, subject_name: s, q1: "", q2: "", q3: "", q4: "", final: "", remarks: "", breakdowns: [] };
           if (teacherId) row.teacher_id = teacherId;
           return row;
         });
-        await sb.from("grades").upsert(gradeRows, { onConflict: "student_number,subject_name" });
+        await sb.from("grades").upsert(gradeRows, { onConflict: "student_number,subject_name", ignoreDuplicates: true });
       }
 
       return json({ success: true });
@@ -633,7 +639,7 @@ Deno.serve(async (req) => {
       const q1 = pick(grades.q1, row?.q1), q2 = pick(grades.q2, row?.q2), q3 = pick(grades.q3, row?.q3), q4 = pick(grades.q4, row?.q4);
       const final = computeWeightedFinal(q1, q2, q3, q4, qw);
       
-      const payload: any = { student_number: sNo, subject_name: subj, q1: String(q1), q2: String(q2), q3: String(q3), q4: String(q4), final: String(final), remarks: determineRemarks(final), breakdowns: row?.breakdowns || [] };
+      const payload: any = { student_number: sNo, subject_name: subj, q1: String(q1), q2: String(q2), q3: String(q3), q4: String(q4), final: String(final), remarks: determineRemarks(final, q1, q2, q3, q4), breakdowns: row?.breakdowns || [] };
       if (auth.teacher) payload.teacher_id = auth.teacher.id;
       
       await sb.from("grades").upsert(payload, { onConflict: "student_number,subject_name" });
@@ -683,7 +689,7 @@ Deno.serve(async (req) => {
         const updated: any = { q1: row.q1, q2: row.q2, q3: row.q3, q4: row.q4, [qKey]: qScore };
         const final = computeWeightedFinal(updated.q1, updated.q2, updated.q3, updated.q4, qw);
         
-        const payload: any = { student_number: item.studentNumber, subject_name: subj, q1: String(updated.q1), q2: String(updated.q2), q3: String(updated.q3), q4: String(updated.q4), final: String(final), remarks: determineRemarks(final), breakdowns: bds };
+        const payload: any = { student_number: item.studentNumber, subject_name: subj, q1: String(updated.q1), q2: String(updated.q2), q3: String(updated.q3), q4: String(updated.q4), final: String(final), remarks: determineRemarks(final, updated.q1, updated.q2, updated.q3, updated.q4), breakdowns: bds };
         if (auth.teacher) payload.teacher_id = auth.teacher.id;
         await sb.from("grades").upsert(payload, { onConflict: "student_number,subject_name" });
         processed++;
@@ -767,7 +773,7 @@ Deno.serve(async (req) => {
           });
 
           const newFinal = computeWeightedFinal(clamped.q1, clamped.q2, clamped.q3, clamped.q4, qw);
-          const newRemarks = determineRemarks(newFinal);
+          const newRemarks = determineRemarks(newFinal, clamped.q1, clamped.q2, clamped.q3, clamped.q4);
           if (String(row.final) !== String(newFinal)) { updates.final = String(newFinal === "" ? "" : newFinal); rowChanged = true; }
           if (row.remarks !== newRemarks) { updates.remarks = newRemarks; rowChanged = true; }
 
@@ -891,7 +897,7 @@ Deno.serve(async (req) => {
         if (!matched) bds.push({ quarter: QUARTER_ORDINAL[qNum] || qNum, categories: catVals, total: qScore });
         const updated2: any = { q1: g.q1, q2: g.q2, q3: g.q3, q4: g.q4, [qKey]: qScore };
         const final = computeWeightedFinal(updated2.q1, updated2.q2, updated2.q3, updated2.q4, qw);
-        await sb.from("grades").update({ q1: String(updated2.q1), q2: String(updated2.q2), q3: String(updated2.q3), q4: String(updated2.q4), final: String(final), remarks: determineRemarks(final), breakdowns: bds }).eq("id", g.id);
+        await sb.from("grades").update({ q1: String(updated2.q1), q2: String(updated2.q2), q3: String(updated2.q3), q4: String(updated2.q4), final: String(final), remarks: determineRemarks(final, updated2.q1, updated2.q2, updated2.q3, updated2.q4), breakdowns: bds }).eq("id", g.id);
         updated++;
       }
       return json({ success: true, updated });
