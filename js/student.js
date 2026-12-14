@@ -45,8 +45,19 @@
       // --- Desktop Table Row ---
       const qCell = (quarter, val) => {
         const display = (val === undefined || val === null || val === '') ? '-' : val;
+        
+        let colorClass = 'text-slate-800'; // default
+        if (display !== '-') {
+          const num = Number(display);
+          if (!isNaN(num)) {
+            if (num < 75) colorClass = 'text-rose-600';
+            else if (num >= 75 && num <= 80) colorClass = 'text-amber-500';
+            else colorClass = 'text-emerald-600';
+          }
+        }
+
         return '<td class="p-2.5 text-center border border-slate-400 whitespace-nowrap">' +
-          '<button type="button" data-quarter="' + quarter + '" data-subject="' + App.esc(subjName) + '" class="text-slate-800 font-bold hover:text-indigo-600 hover:underline focus:outline-none focus:ring-2 focus:ring-indigo-400 rounded px-1">' +
+          '<button type="button" data-quarter="' + quarter + '" data-subject="' + App.esc(subjName) + '" class="' + colorClass + ' font-bold hover:underline focus:outline-none focus:ring-2 focus:ring-indigo-400 rounded px-1">' +
             App.esc(display) +
           '</button></td>';
       };
@@ -62,9 +73,20 @@
       // --- Mobile Stacked Card ---
       const mqBox = (quarter, label, val) => {
         const display = (val === undefined || val === null || val === '') ? '-' : val;
+        
+        let colorClass = 'text-slate-800'; // default
+        if (display !== '-') {
+          const num = Number(display);
+          if (!isNaN(num)) {
+            if (num < 75) colorClass = 'text-rose-600';
+            else if (num >= 75 && num <= 80) colorClass = 'text-amber-500';
+            else colorClass = 'text-emerald-600';
+          }
+        }
+
         return '<div class="bg-slate-50 rounded-xl p-2 border border-slate-100 flex flex-col items-center justify-center">' +
           '<span class="text-[10px] font-bold text-slate-400 uppercase mb-1">' + label + '</span>' +
-          '<button type="button" data-quarter="' + quarter + '" data-subject="' + App.esc(subjName) + '" class="text-base font-black text-slate-800 hover:text-indigo-600 focus:outline-none focus:ring-2 focus:ring-indigo-400 rounded px-2">' +
+          '<button type="button" data-quarter="' + quarter + '" data-subject="' + App.esc(subjName) + '" class="text-base font-black ' + colorClass + ' hover:underline focus:outline-none focus:ring-2 focus:ring-indigo-400 rounded px-2">' +
             App.esc(display) +
           '</button></div>';
       };
