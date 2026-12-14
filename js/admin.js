@@ -757,6 +757,20 @@
     const checkboxes = document.querySelectorAll('#panel-subject-checkboxes input:checked');
     const subjects = Array.from(checkboxes).map(cb => cb.value);
 
+    // NEW: Check if any subjects are being removed (unchecked)
+    const oldSubjects = Object.keys(state.activeManageStudentData?.subjects || {});
+    const removed = oldSubjects.filter(s => !subjects.includes(s));
+
+    if (removed.length > 0) {
+      const confirmMsg = "Warning: You unchecked the following subject(s):\n\n" + 
+                         "• " + removed.join("\n• ") + "\n\n" +
+                         "This will permanently delete all grades and assessments for these subjects.\n\n" +
+                         "Are you absolutely sure?";
+      if (!confirm(confirmMsg)) {
+        return; // Stop if the user clicks Cancel
+      }
+    }
+
     await App.withButtonLoading(btn, async () => {
       const res = await App.apiCall({
         action: "syncStudentEnrollments",
