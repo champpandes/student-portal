@@ -5,7 +5,14 @@
 
   let sortDirNo = 1;
   let sortDirName = 1;
-
+  function getDisplayRemarks(s) {
+    const hasQ = (val) => val !== undefined && val !== null && val !== '' && val !== '-';
+    const missingCount = [!hasQ(s.q1), !hasQ(s.q2), !hasQ(s.q3), !hasQ(s.q4)].filter(Boolean).length;
+    
+    if (missingCount === 4) return 'DRP';
+    if (missingCount > 0) return 'INC';
+    return s.remarks; // Show Passed/Failed only if all 4 quarters exist
+  }
   // ---------- Sidebar ----------
   App.toggleSidebar = function () {
     const sidebar = document.getElementById('admin-sidebar');
@@ -457,7 +464,7 @@
         qCell(student, '3rd', student.q3) +
         qCell(student, '4th', student.q4) +
         '<td class="p-4 text-center font-black">' + (App.esc(student.final) || '-') + '</td>' +
-        '<td class="p-4">' + App.remarksBadge(student.remarks) + '</td>' +
+        '<td class="p-4">' + App.remarksBadge(getDisplayRemarks(student)) + '</td>' +
         '<td class="p-4 text-center">' +
           '<button type="button" data-action="manage" class="text-indigo-600 bg-indigo-50 px-4 py-1.5 rounded-lg text-xs font-bold hover:bg-indigo-600 hover:text-white transition-colors border border-indigo-100">Manage</button>' +
         '</td>' +
@@ -506,7 +513,7 @@
             qBox('4th', '4th Qtr', student.q4) +
           '</div>' +
           '<div class="flex items-center justify-between pt-2">' +
-            '<div>' + App.remarksBadge(student.remarks) + '</div>' +
+            '<div>' + App.remarksBadge(getDisplayRemarks(student)) + '</div>' +
             '<button type="button" data-action="manage" class="text-indigo-600 bg-indigo-50 px-4 py-2 rounded-xl text-xs font-bold hover:bg-indigo-600 hover:text-white transition-colors border border-indigo-100 shadow-sm">Manage Grades</button>' +
           '</div>' +
         '</div>' +
