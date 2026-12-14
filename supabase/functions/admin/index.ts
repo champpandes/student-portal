@@ -317,6 +317,10 @@ Deno.serve(async (req) => {
       if (!ok) return json({ success: false, message: "Current password is incorrect." });
       const { hash, salt } = await hashPassword(body.newPassword);
       await sb.from("teachers").update({ password_hash: hash, password_salt: salt }).eq("id", auth.teacher.id);
+      
+      // Invalidate all other sessions
+      await sb.from("teacher_sessions").delete().eq("teacher_id", auth.teacher.id);
+      
       return json({ success: true });
     }
     if (action === "saveTeacherName") {
@@ -363,16 +367,51 @@ Deno.serve(async (req) => {
       await sb.from("subjects").upsert(subjPayload, { onConflict: "subject_name" });
 
       if (body.categories) {
-        let delQ = sb.from("subject_categories").delete().eq("subject_name", finalName);
-        if (teacherId) delQ = delQ.eq("teacher_id", teacherId);
-        await delQ;
-        
-        const toInsert = body.categories.map((c: any, i: number) => {
-          const row: any = { subject_name: finalName, name: c.name, weight: c.weight, position: i };
-          if (teacherId) row.teacher_id = teacherId;
-          return row;
+                // NEW: Prevent negative weights or weights over 100
+        for (const c of body.categories) {
+          if (Number(c.weight) < 0 || Number(c.weight) > 100) {
+            return json({ success: false, message: "Weights must be between 0 and 100." });
+          }
+        }
+        // 1. Get existing categories to compare
+        let existingQ = sb.from("subject_categories").select("id, name").eq("subject_name", finalName);
+        if (teacherId) existingQ = existingQ.eq("teacher_id", teacherId);
+        const existingData = await existingQ;
+        const existingCats = existingData.data || [];
+
+        const toInsert: any[] = [];
+        const toUpdate: any[] = [];
+        const keepIds = new Set();
+
+        // 2. Figure out what to insert vs update
+        body.categories.forEach((c: any, i: number) => {
+          const match = existingCats.find((ex: any) => ex.name.toLowerCase() === c.name.toLowerCase());
+          if (match) {
+            toUpdate.push({ id: match.id, name: c.name, weight: c.weight, position: i, teacher_id: match.teacher_id || teacherId });
+            keepIds.add(match.id);
+          } else {
+            toInsert.push({ subject_name: finalName, name: c.name, weight: c.weight, position: i, teacher_id: teacherId });
+          }
         });
-        await sb.from("subject_categories").insert(toInsert);
+
+        // 3. Find which ones were deleted by the user
+        const toDelete = existingCats.filter((ex: any) => !keepIds.has(ex.id));
+
+        // 4. Apply updates (preserves IDs so assessments don't break!)
+        for (const u of toUpdate) {
+          await sb.from("subject_categories").update({ name: u.name, weight: u.weight, position: u.position }).eq("id", u.id);
+        }
+        
+        // 5. Apply inserts
+        if (toInsert.length > 0) {
+          await sb.from("subject_categories").insert(toInsert);
+        }
+
+        // 6. Delete only the categories the user removed
+        if (toDelete.length > 0) {
+          const delIds = toDelete.map((d: any) => d.id);
+          await sb.from("subject_categories").delete().in("id", delIds);
+        }
       }
       return json(await buildSubjectsResponse(teacherId));
     }
@@ -523,13 +562,48 @@ Deno.serve(async (req) => {
     }
 
     if (action === "syncStudentEnrollments") {
-      const sNo = body.studentNumber; const newSubjects = body.subjects || [];
-      await sb.from("enrollments").delete().eq("student_number", sNo).eq("teacher_id", auth.teacher?.id);
-      await sb.from("grades").delete().eq("student_number", sNo).eq("teacher_id", auth.teacher?.id);
-      if (newSubjects.length > 0) {
-        await sb.from("enrollments").insert(newSubjects.map((s: string) => ({ student_number: sNo, subject_name: s, teacher_id: auth.teacher?.id || null })));
-        await sb.from("grades").insert(newSubjects.map((s: string) => ({ student_number: sNo, subject_name: s, q1: "", q2: "", q3: "", q4: "", final: "", remarks: "", breakdowns: [], teacher_id: auth.teacher?.id || null })));
+      const sNo = body.studentNumber; 
+      const newSubjects = body.subjects || [];
+      const teacherId = auth.teacher?.id || null;
+
+      // 1. Get current enrollments
+      let q = sb.from("enrollments").select("subject_name").eq("student_number", sNo);
+      if (teacherId) q = q.eq("teacher_id", teacherId);
+      const current = await q;
+      const currentSubjects = (current.data || []).map((e: any) => e.subject_name);
+
+      // 2. Figure out what to add and what to remove
+      const toAdd = newSubjects.filter((s: string) => !currentSubjects.includes(s));
+      const toRemove = currentSubjects.filter((s: string) => !newSubjects.includes(s));
+
+      // 3. Remove only the unchecked subjects
+      if (toRemove.length > 0) {
+        let delQ = sb.from("enrollments").delete().eq("student_number", sNo).in("subject_name", toRemove);
+        if (teacherId) delQ = delQ.eq("teacher_id", teacherId);
+        await delQ;
+        
+        let delG = sb.from("grades").delete().eq("student_number", sNo).in("subject_name", toRemove);
+        if (teacherId) delG = delG.eq("teacher_id", teacherId);
+        await delG;
       }
+
+      // 4. Add only the newly checked subjects
+      if (toAdd.length > 0) {
+        const rows = toAdd.map((s: string) => {
+          const row: any = { student_number: sNo, subject_name: s };
+          if (teacherId) row.teacher_id = teacherId;
+          return row;
+        });
+        await sb.from("enrollments").insert(rows);
+
+        const gradeRows = toAdd.map((s: string) => {
+          const row: any = { student_number: sNo, subject_name: s, q1: "", q2: "", q3: "", q4: "", final: "", remarks: "", breakdowns: [] };
+          if (teacherId) row.teacher_id = teacherId;
+          return row;
+        });
+        await sb.from("grades").upsert(gradeRows, { onConflict: "student_number,subject_name" });
+      }
+
       return json({ success: true });
     }
 
@@ -541,7 +615,18 @@ Deno.serve(async (req) => {
       const subjRow = await sb.from("subjects").select("quarter_weights").eq("subject_name", subj).single();
       const qw = subjRow.data?.quarter_weights;
       
-      function pick(inp: any, old: any) { if (inp !== "" && inp !== undefined && inp !== null) return Number(inp); if (old !== "" && old !== undefined && old !== null && !isNaN(old)) return Number(old); return ""; }
+            function pick(inp: any, old: any) { 
+        // If the user explicitly sends an empty string, they want to clear the grade
+        if (inp === "") return ""; 
+        
+        // If the user sends a number, save that number
+        if (inp !== undefined && inp !== null) return Number(inp); 
+        
+        // If the frontend didn't send this field at all, fallback to the old grade
+        if (old !== "" && old !== undefined && old !== null && !isNaN(old)) return Number(old); 
+        
+        return ""; 
+      }
       const existing = await sb.from("grades").select("*").eq("student_number", sNo).eq("subject_name", subj).single();
       const row = existing.data;
       
@@ -830,7 +915,12 @@ Deno.serve(async (req) => {
       const sNo = body.studentNumber;
       const pRes = await sb.from("pending_registrations").select("*").eq("student_number", sNo).eq("status", "pending").single();
       if (!pRes.data) return json({ success: false, message: "Not found." });
-      await sb.from("students").upsert({ student_number: sNo, name: pRes.data.name, section: body.section || pRes.data.section }, { onConflict: "student_number" });
+            await sb.from("students").upsert({ 
+        student_number: sNo, 
+        name: pRes.data.name, 
+        section: body.section || pRes.data.section,
+        teacher_id: pRes.data.teacher_id || auth.teacher.id // Assign to the original requested teacher
+      }, { onConflict: "student_number" });
       await sb.from("pending_registrations").update({ status: "approved", reviewed_at: new Date().toISOString() }).eq("id", pRes.data.id);
       return json({ success: true, message: "Approved." });
     }
@@ -886,6 +976,34 @@ Deno.serve(async (req) => {
       return json({ success: true });
     }
 
+    if (action === "backupAll") {
+      const teacherId = auth.teacher?.id || null;
+      
+      const getTable = async (table: string) => {
+        let q = sb.from(table).select("*");
+        if (teacherId && table !== "scores" && table !== "assessments") {
+          // Note: assessments and scores don't have teacher_id, but are linked via student/subject
+          q = q.eq("teacher_id", teacherId);
+        }
+        const res = await q;
+        return res.data || [];
+      };
+
+      const [subjects, students, enrollments, grades, comments, announcements, pending, assessments, scores] = await Promise.all([
+        getTable("subjects"), getTable("students"), getTable("enrollments"), 
+        getTable("grades"), getTable("comments"), getTable("announcements"), 
+        getTable("pending_registrations"), getTable("assessments"), getTable("scores")
+      ]);
+
+      return json({
+        success: true,
+        backup: {
+          version: "2.2", exportedAt: new Date().toISOString(), source: "supabase",
+          subjects, students, enrollments, grades, comments, announcements,
+          pending_registrations: pending, assessments, scores
+        }
+      });
+    }
     // RESTORE
     if (action === "restoreAll") {
       const backup = body.backup;

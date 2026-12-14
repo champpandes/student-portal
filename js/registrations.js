@@ -174,7 +174,8 @@
           App.showToast(res.message || "Registration approved.");
           App.invalidateAllCache();
           await App.loadPendingRegistrations();
-          App.loadAdminDashboard();
+          await App.loadAdminDashboard();
+          if (App.loadRoster) await App.loadRoster(); // NEW: Refresh roster immediately
         } else {
           errorBox.textContent = res.message || 'Approval failed.';
           errorBox.classList.remove('hidden');

@@ -619,15 +619,12 @@
     document.getElementById('panel-old-student-subject').value = subject;
     document.getElementById('panel-student-name').value = student.name;
     document.getElementById('panel-student-section').value = student.section;
-    
-    document.getElementById('panel-student-subject').innerHTML =
-      state.availableSubjects.map(s => '<option value="' + App.esc(s) + '">' + App.esc(s) + '</option>').join('');
-    document.getElementById('panel-student-subject').value = subject === 'roster' ? (state.availableSubjects[0] || '') : subject;
-    document.getElementById('panel-subject-label').textContent = subject === 'roster' ? 'Manage Enrollments' : subject;
 
     const res = await App.apiCall({ action: "getStudent", studentNumber: studentNo });
-    const enrolled = (res && res.success) ? Object.keys(res.subjects || {}) : [];
+    state.activeManageStudentData = (res && res.success) ? res : { subjects: {} };
+    const enrolled = Object.keys(state.activeManageStudentData.subjects || {});
     
+    // Populate checkboxes
     const cbContainer = document.getElementById('panel-subject-checkboxes');
     if (cbContainer) {
       cbContainer.innerHTML = state.availableSubjects.map(s => {
@@ -638,9 +635,38 @@
       }).join('');
     }
 
-    ['q1','q2','q3','q4'].forEach(q => {
-      document.getElementById('panel-' + q).value = student[q] || '';
-    });
+    // --- NEW LOGIC: Move and populate the subject dropdown ---
+    const subjSelect = document.getElementById('panel-student-subject');
+    const labelEl = document.getElementById('panel-subject-label');
+    
+    if (subjSelect && labelEl) {
+      // 1. Hide the old location (the row with "Active Subject Sheet")
+      if (subjSelect.parentElement) {
+         subjSelect.parentElement.classList.add('hidden');
+      }
+
+      // 2. Move the select into the Quick Grades Editor header
+      labelEl.innerHTML = '';
+      labelEl.appendChild(subjSelect);
+      
+      // 3. Style it to look like a small inline dropdown
+      subjSelect.className = 'bg-indigo-50 border border-indigo-100 rounded-lg px-2 py-1 text-xs font-bold text-indigo-700 outline-none focus:border-indigo-500 cursor-pointer';
+      
+      // 4. Populate ONLY enrolled subjects
+      if (enrolled.length > 0) {
+        subjSelect.innerHTML = enrolled.map(s => '<option value="' + App.esc(s) + '">' + App.esc(s) + '</option>').join('');
+        
+        let targetSubject = subject === 'roster' ? enrolled[0] : subject;
+        if (!enrolled.includes(targetSubject)) targetSubject = enrolled[0];
+        
+        subjSelect.value = targetSubject;
+        App.populatePanelGrades(targetSubject);
+      } else {
+        subjSelect.innerHTML = '<option value="">No subjects enrolled</option>';
+        App.populatePanelGrades('');
+      }
+    }
+
     document.getElementById('panel-header-name').textContent = student.name || 'Student';
     document.getElementById('panel-header-id').textContent = 'ID: ' + student.studentNumber;
 
@@ -654,6 +680,25 @@
     }, 10);
     p.focus();
     App.snapshotModal(p);
+  };
+
+    // NEW FUNCTION: Updates the Q1-Q4 boxes and the label above them
+  App.populatePanelGrades = function(subject) {
+    if (!subject || !state.activeManageStudentData || !state.activeManageStudentData.subjects[subject]) {
+      document.getElementById('panel-q1').value = '';
+      document.getElementById('panel-q2').value = '';
+      document.getElementById('panel-q3').value = '';
+      document.getElementById('panel-q4').value = '';
+      return;
+    }
+    
+    const subjData = state.activeManageStudentData.subjects[subject];
+    const grades = (subjData && subjData.grades) ? subjData.grades : { q1: '', q2: '', q3: '', q4: '' };
+
+    document.getElementById('panel-q1').value = grades.q1 !== null && grades.q1 !== undefined ? grades.q1 : '';
+    document.getElementById('panel-q2').value = grades.q2 !== null && grades.q2 !== undefined ? grades.q2 : '';
+    document.getElementById('panel-q3').value = grades.q3 !== null && grades.q3 !== undefined ? grades.q3 : '';
+    document.getElementById('panel-q4').value = grades.q4 !== null && grades.q4 !== undefined ? grades.q4 : '';
   };
   
   App.closeSlidePanel = function () {
@@ -735,6 +780,12 @@
 
   App.savePanelGrades = async function () {
     const btn = document.getElementById('panel-save-grades-btn');
+    const subjectToSave = document.getElementById('panel-student-subject').value;
+
+    if (!subjectToSave || subjectToSave === 'roster') {
+      App.showToast('Please select a specific subject from the dropdown first.', 'error');
+      return;
+    }
 
     const grades = {
       q1: document.getElementById('panel-q1').value,
@@ -747,11 +798,21 @@
       const res = await App.apiCall({
         action: "saveGrades", pin: state.adminPin,
         studentNumber: state.activeManageStudentId,
-        subject: state.activeManageSubject,
+        subject: subjectToSave,
         grades: grades
       }, { retries: 1 });
 
       if (res.success) {
+        // NEW: Update local memory so switching subjects reflects the saved grades
+        if (state.activeManageStudentData && state.activeManageStudentData.subjects[subjectToSave]) {
+          state.activeManageStudentData.subjects[subjectToSave].grades = {
+             q1: grades.q1 === '' ? null : Number(grades.q1),
+             q2: grades.q2 === '' ? null : Number(grades.q2),
+             q3: grades.q3 === '' ? null : Number(grades.q3),
+             q4: grades.q4 === '' ? null : Number(grades.q4),
+          };
+        }
+
         App.invalidateActiveCache();
         await App.loadAdminDashboard();
         if (App.loadRoster) await App.loadRoster();
@@ -759,7 +820,6 @@
         App.updateLastSavedTimestamp();
         
         App.snapshotModal(document.getElementById('slide-panel'));
-        
       } else {
         App.showToast(res.message || "Failed to save.", "error");
       }

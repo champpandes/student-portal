@@ -14,6 +14,8 @@
     cancel.innerText = "Cancel";
     cancel.disabled = false;
 
+    document.getElementById('import-subject').disabled = false;
+    document.getElementById('import-quarter').disabled = false;
     document.getElementById('csv-file-input').value = '';
     document.getElementById('smart-paste-input').value = '';
 
@@ -52,6 +54,8 @@
   };
 
   App.closeImportModal = function () {
+    document.getElementById('import-subject').disabled = false;
+    document.getElementById('import-quarter').disabled = false;
     App.closeModal(document.getElementById('import-modal'));
   };
 
@@ -288,10 +292,28 @@
             if (String(cols[cId]).toLowerCase().indexOf('student') !== -1) continue;
 
             const cleanNo = String(cols[cId]).trim();
-            const entries = catCols.map(c => ({
-              categoryId: c.categoryId,
-              value: c.colIndex >= 0 && cols[c.colIndex] !== undefined && cols[c.colIndex] !== '' ? Number(cols[c.colIndex]) || 0 : ''
-            }));
+                        let hasError = false;
+            const entries = catCols.map(c => {
+              const rawVal = (c.colIndex >= 0 && cols[c.colIndex] !== undefined) ? String(cols[c.colIndex]).trim() : '';
+              let numVal = '';
+              
+              if (rawVal !== '') {
+                const parsed = Number(rawVal);
+                // If it's not a number, or it's negative, flag it as an error
+                if (isNaN(parsed) || parsed < 0) {
+                  hasError = true;
+                } else {
+                  numVal = parsed;
+                }
+              }
+              return { categoryId: c.categoryId, value: numVal };
+            });
+
+            // Skip this row and warn the user if we found bad data
+            if (hasError) {
+              App.showToast("Skipped " + cleanNo + ": Contains invalid or negative scores.", "error");
+              continue; 
+            }
 
             state.pendingImportData.push({ studentNumber: cleanNo, entries: entries });
 
@@ -310,6 +332,11 @@
           status.className = "bg-emerald-50 border border-emerald-200 text-emerald-700 mt-4 p-3 rounded-xl font-bold text-sm text-center";
           status.classList.remove('hidden');
           previewSection.classList.remove('hidden');
+                    // LOCK the dropdowns so they can't be changed after previewing
+          if (action === 'grades') {
+            document.getElementById('import-subject').disabled = true;
+            document.getElementById('import-quarter').disabled = true;
+          }
           btn.classList.add('hidden');
           document.getElementById('confirm-btn').classList.remove('hidden');
         } else {

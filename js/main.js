@@ -246,6 +246,9 @@
 
     // Slide panel
     document.getElementById('panel-close-btn')?.addEventListener('click', App.closeSlidePanel);
+    document.getElementById('panel-student-subject')?.addEventListener('change', (e) => {
+      App.populatePanelGrades(e.target.value);
+    });
     document.getElementById('slide-panel-backdrop')?.addEventListener('click', App.closeSlidePanel);
     document.getElementById('panel-save-info-btn')?.addEventListener('click', App.savePanelInfo);
     document.getElementById('panel-save-grades-btn')?.addEventListener('click', App.savePanelGrades);

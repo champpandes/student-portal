@@ -283,21 +283,7 @@ getSubjects: async () => {
     // ============================================================
 
     backupAll: async () => {
-      const [subjects, students, enrollments, grades, comments, announcements, pending, assessments, scores] = await Promise.all([
-        sbGetTable('subjects'), sbGetTable('students'),
-        sbGetTable('enrollments'), sbGetTable('grades'),
-        sbGetTable('comments'), sbGetTable('announcements'),
-        sbGetTable('pending_registrations'),
-        sbGetTable('assessments'), sbGetTable('scores')
-      ]);
-      return {
-        success: true,
-        backup: {
-          version: '2.2', exportedAt: new Date().toISOString(), source: 'supabase',
-          subjects, students, enrollments, grades, comments, announcements,
-          pending_registrations: pending, assessments, scores
-        }
-      };
+      return await callAdmin({ action: 'backupAll' });
     },
 
     restoreAll: async (p) => callAdmin({
