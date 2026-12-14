@@ -3,7 +3,6 @@
 
   const state = App.state;
 
-  // No longer needed since we removed the dropdowns
   App.initializeStudentDropdowns = function () {};
 
   App.renderStudentDashboard = function () {
@@ -42,7 +41,6 @@
       const g = data.grades;
       const clean = subjName.replace(/\(SY.*?\)/i, '').trim();
 
-      // --- Desktop Table Row ---
       const qCell = (quarter, val) => {
         const display = (val === undefined || val === null || val === '') ? '-' : val;
         
@@ -50,9 +48,13 @@
         if (display !== '-') {
           const num = Number(display);
           if (!isNaN(num)) {
-            if (num < 75) colorClass = 'text-rose-600';
-            else if (num >= 75 && num <= 80) colorClass = 'text-amber-500';
-            else colorClass = 'text-emerald-600';
+            if (num < 75) {
+              colorClass = 'text-rose-600';
+            } else if (num >= 75 && num <= 80) {
+              colorClass = 'text-yellow-500';
+            } else {
+              colorClass = 'text-emerald-600';
+            }
           }
         }
 
@@ -70,7 +72,6 @@
         '<td class="p-2.5 text-center border border-slate-400 whitespace-nowrap">' + remarksCell(g.remarks, g.q1, g.q2, g.q3, g.q4) + '</td>' +
       '</tr>';
 
-      // --- Mobile Stacked Card ---
       const mqBox = (quarter, label, val) => {
         const display = (val === undefined || val === null || val === '') ? '-' : val;
         
@@ -78,13 +79,13 @@
         if (display !== '-') {
           const num = Number(display);
           if (!isNaN(num)) {
-        if (num < 75) colorClass = 'text-rose-600';
-        else if (num >= 75 && num <= 80) colorClass = 'text-yellow-500'; // <-- Bright Yellow
-        else colorClass = 'text-emerald-600';
-        else if (num >= 75 && num <= 80) colorClass = 'text-yellow-500'; // <-- Bright Yellow
-        else colorClass = 'text-emerald-600';
-            else if (num >= 75 && num <= 80) colorClass = 'text-amber-500';
-            else colorClass = 'text-emerald-600';
+            if (num < 75) {
+              colorClass = 'text-rose-600';
+            } else if (num >= 75 && num <= 80) {
+              colorClass = 'text-yellow-500';
+            } else {
+              colorClass = 'text-emerald-600';
+            }
           }
         }
 
@@ -127,22 +128,18 @@
 
     const html =
       '<div class="p-4 sm:p-6 md:p-8">' +
-        // ---- Document header ----
         '<div class="text-center mb-5">' +
           '<div class="font-bold text-sm sm:text-base text-slate-900">' + App.esc(credit.school) + '</div>' +
           '<div class="text-[10px] sm:text-xs text-slate-600">' + App.esc(credit.schoolLocation) + '</div>' +
           '<div class="font-bold text-xs sm:text-sm text-slate-900 mt-3 underline">STUDENT GRADE REPORT</div>' +
         '</div>' +
-        // ---- Student info block ----
         '<div class="grid grid-cols-1 sm:grid-cols-3 gap-1 sm:gap-2 text-[11px] sm:text-xs text-slate-700 mb-4 pb-3 border-b border-slate-200">' +
           '<div><b>Student:</b> ' + App.esc(student.name) + '</div>' +
           '<div><b>ID:</b> ' + App.esc(student.studentNumber) + '</div>' +
           '<div><b>Section:</b> ' + App.esc(student.section || '-') + '</div>' +
         '</div>' +
-        // ---- Hint ----
         '<div class="text-[10px] sm:text-[11px] text-slate-500 mb-3 italic">Tip: click any quarter grade to see its breakdown.</div>' +
         
-        // ---- DESKTOP TABLE (Hidden on Mobile) ----
         '<div class="hidden md:block overflow-x-auto w-full">' +
           '<table class="w-full border-collapse text-xs sm:text-sm">' +
             '<thead>' +
@@ -161,12 +158,10 @@
           '</table>' +
         '</div>' +
 
-        // ---- MOBILE CARDS (Hidden on Desktop) ----
         '<div class="block md:hidden mt-2">' +
           mobileCardsHtml +
         '</div>' +
 
-        // ---- Footer (Redesigned) ----
         '<div class="mt-8 pt-5 border-t border-slate-200 flex flex-col items-center justify-center text-center gap-1">' +
           '<div class="text-[9px] sm:text-[10px] text-slate-400 uppercase tracking-widest font-semibold">Web Application developed by</div>' +
           '<div class="font-black text-slate-700 text-sm sm:text-base tracking-wide">' + App.esc(credit.developer) + '</div>' +
@@ -196,9 +191,11 @@
     subjects.forEach(([subjName, data]) => {
       const g = data.grades;
       const clean = subjName.replace(/\(SY.*?\)/i, '').trim();
-            const hasQ = (val) => val !== undefined && val !== null && val !== '' && val !== '-';
+      
+      const hasQ = (val) => val !== undefined && val !== null && val !== '' && val !== '-';
       const missingCount = [!hasQ(g.q1), !hasQ(g.q2), !hasQ(g.q3), !hasQ(g.q4)].filter(Boolean).length;
       const dispRemarks = missingCount > 0 ? '-' : (g.remarks || '-');
+
       rowsHtml += '<tr>' +
         '<td style="border:1px solid #000; padding:6px; text-align:left;">' + App.esc(clean) + '</td>' +
         '<td style="border:1px solid #000; padding:6px; text-align:center;">' + (App.esc(g.q1) || '-') + '</td>' +
@@ -207,7 +204,7 @@
         '<td style="border:1px solid #000; padding:6px; text-align:center;">' + (App.esc(g.q4) || '-') + '</td>' +
         '<td style="border:1px solid #000; padding:6px; text-align:center; font-weight:bold;">' + (App.esc(g.final) || '-') + '</td>' +
         '<td style="border:1px solid #000; padding:6px; text-align:center; font-weight:bold;">' + App.getEquivalentGrade(g.final) + '</td>' +
-                '<td style="border:1px solid #000; padding:6px; text-align:center;">' + dispRemarks + '</td>' +
+        '<td style="border:1px solid #000; padding:6px; text-align:center;">' + dispRemarks + '</td>' +
       '</tr>';
     });
 
@@ -243,7 +240,6 @@
         '<div style="font-size:10px; color:#666; margin-top:30px; padding-top:10px; border-top:1px solid #ccc;">' +
           'Generated: ' + new Date().toLocaleString() +
         '</div>' +
-        // Print footer matches the new design
         '<div style="margin-top:12px; text-align:center; display:flex; flex-direction:column; gap:2px;">' +
           '<div style="font-size:8px; color:#888; text-transform:uppercase; letter-spacing:1px;">Web Application developed by</div>' +
           '<div style="font-size:10px; font-weight:bold; color:#555;">' + App.esc(credit.developer) + '</div>' +

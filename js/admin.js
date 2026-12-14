@@ -5,14 +5,15 @@
 
   let sortDirNo = 1;
   let sortDirName = 1;
+
+  // Helper for blank remarks if quarters are missing
   function getDisplayRemarks(s) {
     const hasQ = (val) => val !== undefined && val !== null && val !== '' && val !== '-';
     const missingCount = [!hasQ(s.q1), !hasQ(s.q2), !hasQ(s.q3), !hasQ(s.q4)].filter(Boolean).length;
-    
-    // If there are missing quarters, show NOTHING. Otherwise, show the remarks.
     if (missingCount > 0) return '';
     return s.remarks || '';
   }
+
   // ---------- Sidebar ----------
   App.toggleSidebar = function () {
     const sidebar = document.getElementById('admin-sidebar');
@@ -450,16 +451,19 @@
       let colorClass = 'text-indigo-600'; // default blue
       if (val !== '' && val !== null && val !== undefined && val !== '-') {
         const num = Number(val);
-        if (!isNaN(num))         if (num < 75) colorClass = 'text-rose-600';
-        else if (num >= 75 && num <= 80) colorClass = 'text-yellow-500'; // <-- Bright Yellow
-        else colorClass = 'text-emerald-600';
-          else if (num >= 75 && num <= 80) colorClass = 'text-amber-500';
-          else colorClass = 'text-emerald-600';
+        if (!isNaN(num)) {
+          if (num < 75) {
+            colorClass = 'text-rose-600';
+          } else if (num >= 75 && num <= 80) {
+            colorClass = 'text-yellow-500';
+          } else {
+            colorClass = 'text-emerald-600';
+          }
         }
       }
 
       return '<td class="p-4 text-center col-q col-q-' + quarter + ' ' + hidden + '">' +
-        '<button type="button" data-quarter="' + quarter + '" class="' + colorClass + ' font-black hover:underline focus:outline-none focus:ring-2 focus:ring-indigo-400 rounded px-1" aria-label="View ' + quarter + ' quarter breakdown">' +
+        '<button type="button" data-quarter="' + quarter + '" class="' + colorClass + ' font-bold hover:underline focus:outline-none focus:ring-2 focus:ring-indigo-400 rounded px-1" aria-label="View ' + quarter + ' quarter breakdown">' +
           (App.esc(val) || '-') +
         '</button></td>';
     };
@@ -499,11 +503,13 @@
         if (val !== '' && val !== null && val !== undefined && val !== '-') {
           const num = Number(val);
           if (!isNaN(num)) {
-          if (num < 75) colorClass = 'text-rose-600';
-            else if (num >= 75 && num <= 80) colorClass = 'text-yellow-500'; // <-- Bright Yellow
-            else colorClass = 'text-emerald-600';
-          else if (num >= 75 && num <= 80) colorClass = 'text-amber-500';
-          else colorClass = 'text-emerald-600';
+            if (num < 75) {
+              colorClass = 'text-rose-600';
+            } else if (num >= 75 && num <= 80) {
+              colorClass = 'text-yellow-500';
+            } else {
+              colorClass = 'text-emerald-600';
+            }
           }
         }
 
@@ -561,7 +567,7 @@
     }
   };
 
-  // ---------- Filters (NEW Search & Sort) ----------
+  // ---------- Filters ----------
   App.applyAdminFilters = function () {
     const search = (document.getElementById('admin-search')?.value || '').toLowerCase().trim();
     const sec = document.getElementById('section-filter').value;
@@ -603,7 +609,7 @@
     }
   };
 
-  // ---------- Sorting (Table Headers) ----------
+  // ---------- Sorting ----------
   App.sortByStudentNo = function () {
     sortDirNo *= -1;
     state.currentAdminData.sort((a, b) => {
@@ -656,7 +662,6 @@
     state.activeManageStudentData = (res && res.success) ? res : { subjects: {} };
     const enrolled = Object.keys(state.activeManageStudentData.subjects || {});
     
-    // Populate checkboxes
     const cbContainer = document.getElementById('panel-subject-checkboxes');
     if (cbContainer) {
       cbContainer.innerHTML = state.availableSubjects.map(s => {
@@ -667,30 +672,22 @@
       }).join('');
     }
 
-    // --- NEW LOGIC: Move and populate the subject dropdown ---
     const subjSelect = document.getElementById('panel-student-subject');
     const labelEl = document.getElementById('panel-subject-label');
     
     if (subjSelect && labelEl) {
-      // 1. Hide the old location (the row with "Active Subject Sheet")
       if (subjSelect.parentElement) {
          subjSelect.parentElement.classList.add('hidden');
       }
-
-      // 2. Move the select into the Quick Grades Editor header
       labelEl.innerHTML = '';
       labelEl.appendChild(subjSelect);
       
-      // 3. Style it to look like a small inline dropdown
       subjSelect.className = 'bg-indigo-50 border border-indigo-100 rounded-lg px-2 py-1 text-xs font-bold text-indigo-700 outline-none focus:border-indigo-500 cursor-pointer';
       
-      // 4. Populate ONLY enrolled subjects
       if (enrolled.length > 0) {
         subjSelect.innerHTML = enrolled.map(s => '<option value="' + App.esc(s) + '">' + App.esc(s) + '</option>').join('');
-        
         let targetSubject = subject === 'roster' ? enrolled[0] : subject;
         if (!enrolled.includes(targetSubject)) targetSubject = enrolled[0];
-        
         subjSelect.value = targetSubject;
         App.populatePanelGrades(targetSubject);
       } else {
@@ -701,6 +698,17 @@
 
     document.getElementById('panel-header-name').textContent = student.name || 'Student';
     document.getElementById('panel-header-id').textContent = 'ID: ' + student.studentNumber;
+
+    // Add report card button
+    const deleteBtn = document.getElementById('panel-delete-btn');
+    if (deleteBtn && !document.getElementById('panel-print-report-btn')) {
+      const printBtn = document.createElement('button');
+      printBtn.id = 'panel-print-report-btn';
+      printBtn.className = "w-full bg-slate-800 text-white px-4 py-3 rounded-xl font-bold text-sm shadow-md transition-all hover:bg-slate-700 mb-3";
+      printBtn.innerText = "🖨️ Print Official Report Card";
+      printBtn.onclick = App.printTeacherReportCard;
+      deleteBtn.parentNode.insertBefore(printBtn, deleteBtn);
+    }
 
     const b = document.getElementById('slide-panel-backdrop');
     const p = document.getElementById('slide-panel');
@@ -713,8 +721,17 @@
     p.focus();
     App.snapshotModal(p);
   };
+  
+  App.closeSlidePanel = function () {
+    const p = document.getElementById('slide-panel');
+    if (!App.confirmDiscard(p, "You have unsaved changes in this panel. Discard them?")) return;
+    const b = document.getElementById('slide-panel-backdrop');
+    p.classList.add('translate-x-full');
+    b.classList.add('opacity-0');
+    b.setAttribute('aria-hidden', 'true');
+    setTimeout(() => b.classList.add('hidden-screen'), 300);
+  };
 
-    // NEW FUNCTION: Updates the Q1-Q4 boxes and the label above them
   App.populatePanelGrades = function(subject) {
     if (!subject || !state.activeManageStudentData || !state.activeManageStudentData.subjects[subject]) {
       document.getElementById('panel-q1').value = '';
@@ -731,16 +748,6 @@
     document.getElementById('panel-q2').value = grades.q2 !== null && grades.q2 !== undefined ? grades.q2 : '';
     document.getElementById('panel-q3').value = grades.q3 !== null && grades.q3 !== undefined ? grades.q3 : '';
     document.getElementById('panel-q4').value = grades.q4 !== null && grades.q4 !== undefined ? grades.q4 : '';
-  };
-  
-  App.closeSlidePanel = function () {
-    const p = document.getElementById('slide-panel');
-    if (!App.confirmDiscard(p, "You have unsaved changes in this panel. Discard them?")) return;
-    const b = document.getElementById('slide-panel-backdrop');
-    p.classList.add('translate-x-full');
-    b.classList.add('opacity-0');
-    b.setAttribute('aria-hidden', 'true');
-    setTimeout(() => b.classList.add('hidden-screen'), 300);
   };
 
   App.savePanelInfo = async function () {
@@ -789,7 +796,6 @@
     const checkboxes = document.querySelectorAll('#panel-subject-checkboxes input:checked');
     const subjects = Array.from(checkboxes).map(cb => cb.value);
 
-    // NEW: Check if any subjects are being removed (unchecked)
     const oldSubjects = Object.keys(state.activeManageStudentData?.subjects || {});
     const removed = oldSubjects.filter(s => !subjects.includes(s));
 
@@ -799,7 +805,7 @@
                          "This will permanently delete all grades and assessments for these subjects.\n\n" +
                          "Are you absolutely sure?";
       if (!confirm(confirmMsg)) {
-        return; // Stop if the user clicks Cancel
+        return;
       }
     }
 
@@ -849,7 +855,6 @@
       }, { retries: 1 });
 
       if (res.success) {
-        // NEW: Update local memory so switching subjects reflects the saved grades
         if (state.activeManageStudentData && state.activeManageStudentData.subjects[subjectToSave]) {
           state.activeManageStudentData.subjects[subjectToSave].grades = {
              q1: grades.q1 === '' ? null : Number(grades.q1),
@@ -866,6 +871,7 @@
         App.updateLastSavedTimestamp();
         
         App.snapshotModal(document.getElementById('slide-panel'));
+        
       } else {
         App.showToast(res.message || "Failed to save.", "error");
       }
@@ -894,6 +900,100 @@
         App.showToast(res.message || "Delete failed.", "error");
       }
     }, { text: 'Deleting...' });
+  };
+
+  App.printTeacherReportCard = function () {
+    const data = state.activeManageStudentData;
+    if (!data || !data.subjects) {
+      App.showToast("No grade data to print.", "error");
+      return;
+    }
+
+    let total = 0, count = 0;
+    let rows = '';
+    const credit = App.DEVELOPER_CREDIT;
+
+    Object.entries(data.subjects).forEach(([subjName, info]) => {
+      const g = info.grades;
+      const fin = g.final;
+      
+      if (fin !== '' && fin !== null && !isNaN(fin)) {
+        total += Number(fin);
+        count++;
+      }
+
+      const hasQ = (val) => val !== undefined && val !== null && val !== '' && val !== '-';
+      const missingCount = [!hasQ(g.q1), !hasQ(g.q2), !hasQ(g.q3), !hasQ(g.q4)].filter(Boolean).length;
+      const dispRemarks = missingCount > 0 ? '-' : (g.remarks || '-');
+
+      rows += '<tr>' +
+        '<td style="border:1px solid #000; padding:6px; text-align:left;">' + App.esc(subjName) + '</td>' +
+        '<td style="border:1px solid #000; padding:6px; text-align:center; font-weight:bold;">' + (fin || '-') + '</td>' +
+        '<td style="border:1px solid #000; padding:6px; text-align:center;">' + App.getEquivalentGrade(fin) + '</td>' +
+        '<td style="border:1px solid #000; padding:6px; text-align:center;">' + dispRemarks + '</td>' +
+      '</tr>';
+    });
+
+    const gwa = count > 0 ? Math.round(total / count) : '-';
+    const finalStatus = gwa !== '-' ? (gwa >= 75 ? 'PASSED' : 'FAILED') : '';
+
+    const html = 
+      '<div style="font-family:serif; padding:20px;">' +
+        '<div style="text-align:center; margin-bottom:20px;">' +
+          '<h2 style="margin:0; font-size:18px;">' + App.esc(credit.school) + '</h2>' +
+          '<p style="margin:2px 0; font-size:12px;">' + App.esc(credit.schoolLocation) + '</p>' +
+          '<h3 style="margin:10px 0 0 0; font-size:14px; text-transform:uppercase; text-decoration:underline;">Official Report Card</h3>' +
+        '</div>' +
+        
+        '<table style="width:100%; font-size:12px; margin-bottom:15px;">' +
+          '<tr>' +
+            '<td style="text-align:left;"><b>Student Name:</b> ' + App.esc(data.name) + '</td>' +
+            '<td style="text-align:right;"><b>Student No:</b> ' + App.esc(data.studentNumber) + '</td>' +
+          '</tr>' +
+          '<tr>' +
+            '<td style="text-align:left;"><b>Section:</b> ' + App.esc(data.section) + '</td>' +
+            '<td style="text-align:right;"><b>Date:</b> ' + new Date().toLocaleDateString() + '</td>' +
+          '</tr>' +
+        '</table>' +
+
+        '<table style="width:100%; border-collapse:collapse; font-size:12px; margin-bottom:15px;">' +
+          '<thead>' +
+            '<tr style="background:#f1f5f9;">' +
+              '<th style="border:1px solid #000; padding:6px; text-align:left;">Subject</th>' +
+              '<th style="border:1px solid #000; padding:6px; width:60px;">Final</th>' +
+              '<th style="border:1px solid #000; padding:6px; width:60px;">EQV</th>' +
+              '<th style="border:1px solid #000; padding:6px; width:100px;">Remarks</th>' +
+            '</tr>' +
+          '</thead>' +
+          '<tbody>' + rows + '</tbody>' +
+        '</table>' +
+
+        '<table style="width:100%; font-size:12px; font-weight:bold; margin-top:10px;">' +
+          '<tr>' +
+            '<td style="text-align:left;">General Weighted Average (GWA):</td>' +
+            '<td style="text-align:right; font-size:14px;">' + gwa + '</td>' +
+          '</tr>' +
+          '<tr>' +
+            '<td style="text-align:left;">Final Status:</td>' +
+            '<td style="text-align:right;">' + finalStatus + '</td>' +
+          '</tr>' +
+        '</table>' +
+
+        '<div style="margin-top:60px; font-size:11px;">' +
+          '<table style="width:100%;">' +
+            '<tr>' +
+              '<td style="text-align:center; width:50%;">________________________<br><br>Adviser Signature</td>' +
+              '<td style="text-align:center; width:50%;">________________________<br><br>Registrar Signature</td>' +
+            '</tr>' +
+          '</table>' +
+        '</div>' +
+      '</div>';
+
+    const printArea = document.getElementById('grading-sheet-print-area');
+    if (printArea) {
+      printArea.innerHTML = html;
+      window.print();
+    }
   };
 
   // ---------- Add student ----------
