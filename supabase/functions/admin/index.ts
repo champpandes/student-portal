@@ -204,12 +204,29 @@ Deno.serve(async (req) => {
       const sNo = String(body.studentData?.studentNumber || "").trim();
       const name = stripTags(String(body.studentData?.name || "").trim());
       const teacherId = String(body.studentData?.teacherId || "").trim();
+
+      if (!sNo || !name) return json({ success: false, message: "Please enter your name and student number." });
+      if (!teacherId) return json({ success: false, message: "Please select a teacher." });
+
+      // 1. Check if they are already an active student
+      const enrolled = await sb.from("students").select("student_number").eq("student_number", sNo);
+      if (enrolled.data && enrolled.data.length > 0) {
+        return json({ success: false, message: "You are already enrolled. Please log in instead." });
+      }
       
+      // 2. Check if they already have a pending registration
+      const pend = await sb.from("pending_registrations").select("id").eq("student_number", sNo).eq("status", "pending");
+      if (pend.data && pend.data.length > 0) {
+        return json({ success: false, message: "You already have a pending registration. Please wait for teacher approval." });
+      }
+
+      // 3. Insert the new registration
       const ins = await sb.from("pending_registrations").insert({
-        timestamp: new Date().toISOString(), student_number: sNo, name, section: '',
+        timestamp: new Date().toISOString(), student_number: sNo, name: name, section: '',
         enrolled_subjects: [], status: 'pending', reviewed_at: '', teacher_id: teacherId
       });
       if (ins.error) throw ins.error;
+      
       return json({ success: true, pending: true });
     }
 
