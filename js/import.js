@@ -450,10 +450,14 @@
     csv.push(["Student Number","Full Name","Section","Subject","1st Quarter","2nd Quarter","3rd Quarter","4th Quarter","Final Grade","Remarks"].join(","));
 
     state.currentAdminData.forEach(s => {
+      const hasQ = (val) => val !== undefined && val !== null && val !== '' && val !== '-';
+      const missingCount = [!hasQ(s.q1), !hasQ(s.q2), !hasQ(s.q3), !hasQ(s.q4)].filter(Boolean).length;
+      const dispRemarks = missingCount > 0 ? '' : (s.remarks || '');
+
       csv.push([
         '"' + (s.studentNumber || '') + '"', '"' + String(s.name || '').replace(/"/g, '""') + '"',
         '"' + String(s.section || '').replace(/"/g, '""') + '"', '"' + String(s.subject || '').replace(/"/g, '""') + '"',
-        s.q1 || '', s.q2 || '', s.q3 || '', s.q4 || '', s.final || '', '"' + (s.remarks || '') + '"'
+        s.q1 || '', s.q2 || '', s.q3 || '', s.q4 || '', s.final || '', '"' + dispRemarks + '"'
       ].join(","));
     });
 
@@ -505,7 +509,11 @@
         const headers = ["Student Number","Full Name","Section","Subject","1st Quarter","2nd Quarter","3rd Quarter","4th Quarter","Final Grade","Remarks"];
         const rows = [headers];
         state.currentAdminData.forEach(s => {
-          rows.push([s.studentNumber || '', s.name || '', s.section || '', s.subject || '', s.q1 || '', s.q2 || '', s.q3 || '', s.q4 || '', s.final || '', s.remarks || '']);
+          const hasQ = (val) => val !== undefined && val !== null && val !== '' && val !== '-';
+          const missingCount = [!hasQ(s.q1), !hasQ(s.q2), !hasQ(s.q3), !hasQ(s.q4)].filter(Boolean).length;
+          const dispRemarks = missingCount > 0 ? '' : (s.remarks || '');
+
+          rows.push([s.studentNumber || '', s.name || '', s.section || '', s.subject || '', s.q1 || '', s.q2 || '', s.q3 || '', s.q4 || '', s.final || '', dispRemarks]);
         });
 
         const ws = XLSX.utils.aoa_to_sheet(rows);

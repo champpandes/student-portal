@@ -24,7 +24,12 @@
     const student = state.currentStudentData;
     const credit = App.DEVELOPER_CREDIT;
 
-    const remarksCell = (remarks) => {
+    const remarksCell = (remarks, q1, q2, q3, q4) => {
+      const hasQ = (val) => val !== undefined && val !== null && val !== '' && val !== '-';
+      const missingCount = [!hasQ(q1), !hasQ(q2), !hasQ(q3), !hasQ(q4)].filter(Boolean).length;
+      
+      if (missingCount > 0) return '<span class="text-slate-400">-</span>';
+      
       if (remarks === 'Passed') return '<span class="font-bold text-emerald-700">Passed</span>';
       if (remarks === 'Failed') return '<span class="font-bold text-rose-700">Failed</span>';
       return '<span class="text-slate-400">-</span>';
@@ -51,7 +56,7 @@
         qCell('1st', g.q1) + qCell('2nd', g.q2) + qCell('3rd', g.q3) + qCell('4th', g.q4) +
         '<td class="p-2.5 text-center border border-slate-400 font-black text-slate-900 whitespace-nowrap">' + (App.esc(g.final) || '-') + '</td>' +
         '<td class="p-2.5 text-center border border-slate-400 font-bold text-slate-700 whitespace-nowrap">' + App.getEquivalentGrade(g.final) + '</td>' +
-        '<td class="p-2.5 text-center border border-slate-400 whitespace-nowrap">' + remarksCell(g.remarks) + '</td>' +
+        '<td class="p-2.5 text-center border border-slate-400 whitespace-nowrap">' + remarksCell(g.remarks, g.q1, g.q2, g.q3, g.q4) + '</td>' +
       '</tr>';
 
       // --- Mobile Stacked Card ---
@@ -87,7 +92,7 @@
               '</div>' +
               '<div class="flex flex-col items-end">' +
                 '<span class="text-[10px] font-bold text-slate-400 uppercase mb-1">Remarks</span>' +
-                '<span class="text-xs">' + remarksCell(g.remarks) + '</span>' +
+                '<span class="text-xs">' + remarksCell(g.remarks, g.q1, g.q2, g.q3, g.q4) + '</span>' +
               '</div>' +
             '</div>' +
           '</div>' +
@@ -165,6 +170,9 @@
     subjects.forEach(([subjName, data]) => {
       const g = data.grades;
       const clean = subjName.replace(/\(SY.*?\)/i, '').trim();
+            const hasQ = (val) => val !== undefined && val !== null && val !== '' && val !== '-';
+      const missingCount = [!hasQ(g.q1), !hasQ(g.q2), !hasQ(g.q3), !hasQ(g.q4)].filter(Boolean).length;
+      const dispRemarks = missingCount > 0 ? '-' : (g.remarks || '-');
       rowsHtml += '<tr>' +
         '<td style="border:1px solid #000; padding:6px; text-align:left;">' + App.esc(clean) + '</td>' +
         '<td style="border:1px solid #000; padding:6px; text-align:center;">' + (App.esc(g.q1) || '-') + '</td>' +
@@ -173,7 +181,7 @@
         '<td style="border:1px solid #000; padding:6px; text-align:center;">' + (App.esc(g.q4) || '-') + '</td>' +
         '<td style="border:1px solid #000; padding:6px; text-align:center; font-weight:bold;">' + (App.esc(g.final) || '-') + '</td>' +
         '<td style="border:1px solid #000; padding:6px; text-align:center; font-weight:bold;">' + App.getEquivalentGrade(g.final) + '</td>' +
-        '<td style="border:1px solid #000; padding:6px; text-align:center;">' + (App.esc(g.remarks) || '-') + '</td>' +
+                '<td style="border:1px solid #000; padding:6px; text-align:center;">' + dispRemarks + '</td>' +
       '</tr>';
     });
 

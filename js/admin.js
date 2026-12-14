@@ -9,9 +9,9 @@
     const hasQ = (val) => val !== undefined && val !== null && val !== '' && val !== '-';
     const missingCount = [!hasQ(s.q1), !hasQ(s.q2), !hasQ(s.q3), !hasQ(s.q4)].filter(Boolean).length;
     
-    if (missingCount === 4) return 'DRP';
-    if (missingCount > 0) return 'INC';
-    return s.remarks; // Show Passed/Failed only if all 4 quarters exist
+    // If there are missing quarters, show NOTHING. Otherwise, show the remarks.
+    if (missingCount > 0) return '';
+    return s.remarks || '';
   }
   // ---------- Sidebar ----------
   App.toggleSidebar = function () {
