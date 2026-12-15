@@ -770,7 +770,6 @@
         state.activeManageSubject = newSubject;
         document.getElementById('panel-old-student-id').value = newId;
         document.getElementById('panel-old-student-subject').value = newSubject;
-        document.getElementById('panel-subject-label').textContent = newSubject;
         App.showToast("Profile updated.");
         App.updateLastSavedTimestamp();
         

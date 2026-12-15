@@ -244,10 +244,18 @@ Deno.serve(async (req) => {
     // ==========================================
     // 2. AUTH CHECK
     // ==========================================
+    // ==========================================
+    // 2. AUTH CHECK
+    // ==========================================
     let auth = null;
     if (body.sessionToken) {
-      const sess = await sb.from("teacher_sessions").select("teacher_id").eq("token", body.sessionToken).single();
+      const sess = await sb.from("teacher_sessions").select("teacher_id, expires_at").eq("token", body.sessionToken).single();
       if (sess.data) {
+        const expired = sess.data.expires_at && new Date(sess.data.expires_at) < new Date();
+        if (expired) {
+          await sb.from("teacher_sessions").delete().eq("token", body.sessionToken);
+          return json({ success: false, message: "Session expired. Please log in again." });
+        }
         const t = await sb.from("teachers").select("*").eq("id", sess.data.teacher_id).single();
         if (t.data && t.data.is_active) auth = { teacher: t.data };
       }
@@ -298,16 +306,38 @@ Deno.serve(async (req) => {
     if (action === "manageSection") {
       const subAction = String(body.subAction || "add");
       const name = stripTags(String(body.name || "").trim());
+      if (!name) return json({ success: false, message: "Section name is required." });
+
+      const teacherId = auth.teacher.id;
+
+      // Duplicate check
+      let dupQ = sb.from("sections").select("id").eq("name", name);
+      if (subAction === "rename") dupQ = dupQ.neq("name", String(body.oldName));
+      const dup = await dupQ;
+      if (dup.data && dup.data.length > 0) {
+        return json({ success: false, message: "A section with that name already exists." });
+      }
 
       if (subAction === "add") {
-        await sb.from("sections").insert({ name, teacher_id: auth.teacher.id });
+        const { error } = await sb.from("sections").insert({ name, teacher_id: teacherId });
+        if (error) return json({ success: false, message: error.message });
+
       } else if (subAction === "rename") {
-        const oldName = String(body.oldName);
-        await sb.from("sections").update({ name }).eq("name", oldName);
-        await sb.from("students").update({ section: name }).eq("section", oldName);
+        const oldName = String(body.oldName || "").trim();
+        if (!oldName) return json({ success: false, message: "Old section name missing." });
+
+        await sb.from("sections").update({ name }).eq("name", oldName).eq("teacher_id", teacherId);
+        await sb.from("students").update({ section: name }).eq("section", oldName).eq("teacher_id", teacherId);
+
       } else if (subAction === "delete") {
-        await sb.from("sections").delete().eq("name", name);
+        // Block delete if students are still assigned to this section
+        const inUse = await sb.from("students").select("student_number", { count: "exact", head: true }).eq("section", name).eq("teacher_id", teacherId);
+        if (inUse.count && inUse.count > 0) {
+          return json({ success: false, message: `Cannot delete "${name}" — ${inUse.count} student(s) are still assigned to it. Move them to another section first.` });
+        }
+        await sb.from("sections").delete().eq("name", name).eq("teacher_id", teacherId);
       }
+
       return json(await buildSectionsResponse());
     }
 
@@ -526,13 +556,33 @@ Deno.serve(async (req) => {
     if (action === "updateStudentInfo") {
       const oldId = String(body.oldStudentNumber || "");
       const newId = String(body.newData?.studentNumber || oldId);
-      await sb.from("students").update({ student_number: newId, name: stripTags(body.newData?.name), section: stripTags(body.newData?.section) }).eq("student_number", oldId);
+      const newName = stripTags(String(body.newData?.name || "").trim());
+      const newSection = stripTags(String(body.newData?.section || "").trim());
+
+      if (oldId !== newId) {
+        const exists = await sb.from("students").select("student_number").eq("student_number", newId).limit(1);
+        if (exists.data && exists.data.length > 0) {
+          return json({ success: false, message: "That student number is already in use." });
+        }
+      }
+
+      const { error: stuErr } = await sb.from("students")
+        .update({ student_number: newId, name: newName, section: newSection })
+        .eq("student_number", oldId);
+      if (stuErr) throw stuErr;
+
       if (oldId !== newId) {
         await sb.from("grades").update({ student_number: newId }).eq("student_number", oldId);
         await sb.from("enrollments").update({ student_number: newId }).eq("student_number", oldId);
+        await sb.from("scores").update({ student_number: newId }).eq("student_number", oldId); // FIX: also update class record scores
         await sb.from("pending_registrations").update({ student_number: newId }).eq("student_number", oldId);
         await sb.from("comments").update({ student_number: newId }).eq("student_number", oldId);
       }
+
+      if (newName) {
+        await sb.from("comments").update({ student_name: newName }).eq("student_number", newId);
+      }
+
       return json({ success: true });
     }
 
@@ -1001,61 +1051,129 @@ Deno.serve(async (req) => {
 
     if (action === "backupAll") {
       const teacherId = auth.teacher?.id || null;
-      
+
       const getTable = async (table: string) => {
         let q = sb.from(table).select("*");
-        if (teacherId && table !== "scores" && table !== "assessments") {
-          // Note: assessments and scores don't have teacher_id, but are linked via student/subject
+        if (teacherId && table !== "scores" && table !== "assessments" && table !== "subject_categories") {
           q = q.eq("teacher_id", teacherId);
         }
         const res = await q;
         return res.data || [];
       };
 
-      const [subjects, students, enrollments, grades, comments, announcements, pending, assessments, scores] = await Promise.all([
-        getTable("subjects"), getTable("students"), getTable("enrollments"), 
-        getTable("grades"), getTable("comments"), getTable("announcements"), 
-        getTable("pending_registrations"), getTable("assessments"), getTable("scores")
+      const [subjects, subject_categories, students, enrollments, grades, comments, announcements, pending, assessments, scores] = await Promise.all([
+        getTable("subjects"), getTable("subject_categories"), getTable("students"),
+        getTable("enrollments"), getTable("grades"), getTable("comments"),
+        getTable("announcements"), getTable("pending_registrations"),
+        getTable("assessments"), getTable("scores")
       ]);
 
       return json({
         success: true,
         backup: {
-          version: "2.2", exportedAt: new Date().toISOString(), source: "supabase",
-          subjects, students, enrollments, grades, comments, announcements,
-          pending_registrations: pending, assessments, scores
+          version: "2.3",
+          exportedAt: new Date().toISOString(),
+          source: "supabase",
+          subjects, subject_categories, students, enrollments, grades,
+          comments, announcements, pending_registrations: pending,
+          assessments, scores
         }
       });
     }
-    // RESTORE
+
     if (action === "restoreAll") {
       const backup = body.backup;
       if (!backup) return json({ success: false, message: "Invalid backup file." });
+
+      // Safety check: old backups don't have subject_categories. Abort before wiping anything.
+      if (!Array.isArray(backup.subject_categories)) {
+        return json({
+          success: false,
+          message: "This backup is from an older version and is missing subject_categories. Download a new backup first before restoring."
+        });
+      }
+
       const teacherId = auth.teacher?.id || null;
 
-      const wipe = async (table: string, filterCol: string) => {
-        let q = sb.from(table).delete().not(filterCol, "is", null);
+      const wipeTable = async (table: string, pkCol: string) => {
+        if (table === "scores") {
+          if (teacherId) {
+            const ass = await sb.from("assessments").select("id").eq("teacher_id", teacherId);
+            const ids = (ass.data || []).map((a: any) => a.id);
+            if (ids.length > 0) {
+              const { error } = await sb.from("scores").delete().in("assessment_id", ids);
+              if (error) throw new Error("Wipe failed on scores: " + error.message);
+            }
+          } else {
+            const { error } = await sb.from("scores").delete().not(pkCol, "is", null);
+            if (error) throw new Error("Wipe failed on scores: " + error.message);
+          }
+          return;
+        }
+
+        let q = sb.from(table).delete().not(pkCol, "is", null);
         if (teacherId) q = q.eq("teacher_id", teacherId);
-        await q;
+        const { error } = await q;
+        if (error) throw new Error(`Wipe failed on ${table}: ${error.message}`);
       };
 
-      await wipe("scores", "id"); await wipe("assessments", "id"); await wipe("grades", "id"); await wipe("enrollments", "id");
-      await wipe("students", "student_number"); await wipe("subjects", "id"); await wipe("subject_categories", "id");
-      await wipe("comments", "id"); await wipe("announcements", "id"); await wipe("pending_registrations", "id");
-
-      const restoreOrder = ["subjects", "students", "enrollments", "grades", "comments", "announcements", "pending_registrations"];
-      let restoredRows = 0;
-      for (const table of restoreOrder) {
-        const rows = backup[table];
-        if (!Array.isArray(rows) || rows.length === 0) continue;
-        for (let i = 0; i < rows.length; i += 100) {
-          const chunk = rows.slice(i, i + 100).map((r: any) => { if (teacherId) return { ...r, teacher_id: teacherId }; return r; });
-          const { error } = await sb.from(table).insert(chunk);
-          if (error) return json({ success: false, message: "Restore failed on " + table + ": " + error.message });
-          restoredRows += chunk.length;
-        }
+      try {
+        // Wipe child tables first to avoid foreign-key errors
+        await wipeTable("scores", "id");
+        await wipeTable("assessments", "id");
+        await wipeTable("grades", "id");
+        await wipeTable("enrollments", "id");
+        await wipeTable("comments", "id");
+        await wipeTable("announcements", "id");
+        await wipeTable("pending_registrations", "id");
+        await wipeTable("students", "student_number");
+        await wipeTable("subject_categories", "id");
+        await wipeTable("subjects", "id");
+      } catch (e) {
+        return json({ success: false, message: (e as Error).message });
       }
-      return json({ success: true, message: "Restored " + restoredRows + " rows." });
+
+      // Restore parent tables first, then children
+      const restoreOrder = [
+        "subjects",
+        "subject_categories",
+        "students",
+        "enrollments",
+        "grades",
+        "assessments",
+        "scores",
+        "comments",
+        "announcements",
+        "pending_registrations"
+      ];
+
+      let restoredRows = 0;
+
+      try {
+        for (const table of restoreOrder) {
+          const rows = backup[table];
+          if (!Array.isArray(rows) || rows.length === 0) continue;
+
+          for (let i = 0; i < rows.length; i += 100) {
+            const chunk = rows.slice(i, i + 100).map((r: any) => {
+              // scores table does NOT have teacher_id
+              if (table === "scores") return r;
+              if (teacherId) return { ...r, teacher_id: teacherId };
+              return r;
+            });
+
+            const { error } = await sb.from(table).insert(chunk);
+            if (error) {
+              return json({ success: false, message: `Restore failed on ${table}: ${error.message}` });
+            }
+            restoredRows += chunk.length;
+          }
+        }
+      } catch (e) {
+        return json({ success: false, message: (e as Error).message });
+      }
+
+      return json({ success: true, message: `Restored ${restoredRows} rows.` });
     }
 
     return json({ success: false, message: "Unknown action: " + action });
